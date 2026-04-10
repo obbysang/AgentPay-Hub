@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(uuid()) @db.Uuid
+  email           String   @unique
+  stellarAddress  String?  @unique @map("stellar_address")
+  apiKeyHash      String?  @map("api_key_hash")
+  role            String   @default("consumer")
+  createdAt       DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  ownedAgents     Agent[]
+  transactions    Transaction[] @relation("UserTransactions")
+  workflows       Workflow[]
+  
+  @@map("users")
+}
+
+model Agent {
+  id              String   @id @default(uuid()) @db.Uuid
+  ownerId         String   @map("owner_id") @db.Uuid
+  slug            String   @unique
+  name            String
+  description     String?
+  category        String?
+  priceUsdc       Decimal  @map("price_usdc") @db.Decimal(10, 6)
+  stellarAddress  String   @map("stellar_address")
+  inputSchema     Json?    @map("input_schema")
+  outputSchema    Json?    @map("output_schema")
+  active          Boolean  @default(true)
+  totalCalls      BigInt   @default(0) @map("total_calls")
+  successRate     Decimal? @map("success_rate") @db.Decimal(5, 2)
+  modelProvider   String   @default("anthropic") @map("model_provider")
+  systemPrompt    String?  @map("system_prompt")
+  createdAt       DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  owner           User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  transactions    Transaction[]
+  
+  @@index([slug])
+  @@index([category])
+  @@map("agents")
+}
+
+model Transaction {
+  id              String   @id @default(uuid()) @db.Uuid
+  agentId         String   @map("agent_id") @db.Uuid
+  callerId        String?  @map("caller_id") @db.Uuid
+  callerAgentId   String?  @map("caller_agent_id") @db.Uuid
+  txHash          String   @unique @map("tx_hash")
+  amountUsdc      Decimal  @map("amount_usdc") @db.Decimal(10, 6)
+  status          String   @default("confirmed")
+  payloadHash     String?  @map("payload_hash")
+  resultHash      String?  @map("result_hash")
+  requestId       String?  @map("request_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  agent           Agent    @relation(fields: [agentId], references: [id])
+  caller          User?    @relation("UserTransactions", fields: [callerId], references: [id])
+  
+  @@index([agentId])
+  @@index([txHash])
+  @@map("transactions")
+}
+
+model Workflow {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  ownerId     String   @map("owner_id") @db.Uuid
+  definition  Json
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  owner       User     @relation(fields: [ownerId], references: [id])
+  runs        WorkflowRun[]
+  
+  @@map("workflows")
+}
+
+model WorkflowRun {
+  id            String    @id @default(uuid()) @db.Uuid
+  workflowId    String    @map("workflow_id") @db.Uuid
+  status        String    @default("running")
+  totalSpent    Decimal?  @map("total_spent") @db.Decimal(10, 6)
+  result        Json?
+  startedAt     DateTime  @default(now()) @map("started_at")
+  completedAt   DateTime? @map("completed_at")
+  
+  // Relations
+  workflow      Workflow  @relation(fields: [workflowId], references: [id])
+  
+  @@map("workflow_runs")
+}
+
+model RateLimit {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  count     Int      @default(0)
+  windowStart DateTime @map("window_start") @default(now())
+  
+  @@map("rate_limits")
+}
